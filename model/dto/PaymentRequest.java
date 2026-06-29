@@ -21,13 +21,12 @@ public class PaymentRequest {
     private String phoneNumber;
 
     @NotBlank(message = "Le nom du service est obligatoire")
-    private String serviceName; // ISM, WOYAFAL, etc.
+    private String serviceName;
 
     @NotNull(message = "Le montant est obligatoire")
     @Positive(message = "Le montant doit être positif")
     private BigDecimal amount;
 
     private String description;
-
-    private List<String> factureReferences; // Pour les paiements multiples
+    private List<String> factureReferences;
 }

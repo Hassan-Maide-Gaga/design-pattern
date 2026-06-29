@@ -36,18 +36,18 @@ public class SeedService {
     @Async
     @Transactional
     public CompletableFuture<String> seedDatabase(int numWallets, int eventsPerWallet) {
-        log.info("Démarrage du seeding avec {} wallets et {} événements chacun", numWallets, eventsPerWallet);
+        log.info("🚀 Démarrage du seeding avec {} wallets et {} événements chacun", numWallets, eventsPerWallet);
 
         List<Wallet> wallets = new ArrayList<>();
 
-        // Créer les wallets
         for (int i = 0; i < numWallets; i++) {
             String phoneNumber = String.format("+22177%07d", 1000000 + i);
             String email = String.format("user%d@example.com", i);
             BigDecimal initialBalance = BigDecimal.valueOf(random.nextInt(100000) + 10000);
+            String code = "WLT-" + String.format("%07d", i + 1);
 
             Wallet wallet = Wallet.builder()
-                    .code("WLT-" + String.format("%07d", i + 1))
+                    .code(code)
                     .phoneNumber(phoneNumber)
                     .email(email)
                     .balance(initialBalance)
@@ -57,29 +57,30 @@ public class SeedService {
             Wallet savedWallet = walletRepository.save(wallet);
             wallets.add(savedWallet);
 
-            // Transaction initiale
             Transaction initialDeposit = transactionFactory.createDeposit(
                     savedWallet,
                     initialBalance,
-                    "Dépôt initial"
+                    "💰 Dépôt initial à la création"
             );
             transactionRepository.save(initialDeposit);
 
-            log.info("Wallet créé: {}", savedWallet.getCode());
+            log.info("✅ Wallet créé: {} - Téléphone: {}", savedWallet.getCode(), savedWallet.getPhoneNumber());
         }
 
-        // Générer des transactions pour chaque wallet
         for (Wallet wallet : wallets) {
             generateTransactions(wallet, eventsPerWallet);
         }
 
-        // Générer des factures pour certains wallets
-        for (int i = 0; i < Math.min(5, wallets.size()); i++) {
+        int maxFactureWallets = Math.min(5, wallets.size());
+        for (int i = 0; i < maxFactureWallets; i++) {
             generateFactures(wallets.get(i));
         }
 
-        log.info("Seeding terminé avec succès");
-        return CompletableFuture.completedFuture("Seeding terminé avec " + numWallets + " wallets et " + eventsPerWallet + " transactions par wallet");
+        log.info("🎉 Seeding terminé avec succès ! {} wallets créés", wallets.size());
+        return CompletableFuture.completedFuture(
+                String.format("Seeding terminé avec %d wallets et %d transactions par wallet",
+                        numWallets, eventsPerWallet)
+        );
     }
 
     private void generateTransactions(Wallet wallet, int count) {
@@ -95,7 +96,7 @@ public class SeedService {
                     transaction = transactionFactory.createDeposit(
                             wallet,
                             amount,
-                            "Dépôt automatique #" + i
+                            "💳 Dépôt automatique #" + i
                     );
                     break;
                 case WITHDRAWAL:
@@ -104,51 +105,54 @@ public class SeedService {
                             wallet,
                             amount,
                             fee.min(BigDecimal.valueOf(5000)),
-                            "Retrait automatique #" + i
+                            "🏧 Retrait automatique #" + i
                     );
                     break;
                 case TRANSFER:
                     transaction = transactionFactory.createTransfer(
                             wallet,
-                            wallet, // Même wallet pour simplifier
+                            wallet,
                             amount,
-                            "Transfert interne #" + i
+                            "🔄 Transfert interne #" + i
                     );
                     break;
                 case PAYMENT:
+                    String service = random.nextBoolean() ? "ISM" : "WOYAFAL";
                     transaction = transactionFactory.createPayment(
                             wallet,
                             amount,
-                            random.nextBoolean() ? "ISM" : "WOYAFAL",
-                            "FAC-" + System.currentTimeMillis(),
-                            "Paiement automatique #" + i
+                            service,
+                            "FAC-" + System.currentTimeMillis() + "-" + i,
+                            "📱 Paiement " + service + " #" + i
                     );
                     break;
                 default:
-                    transaction = transactionFactory.createDeposit(wallet, amount, "Défaut #" + i);
+                    transaction = transactionFactory.createDeposit(wallet, amount, "📦 Défaut #" + i);
             }
 
-            // Modifier la date pour avoir des transactions sur plusieurs jours
-            transaction.setTransactionDate(LocalDateTime.now().minusDays(random.nextInt(30)));
-            transactionRepository.save(transaction);
+            if (transaction != null) {
+                transaction.setTransactionDate(LocalDateTime.now().minusDays(random.nextInt(30)));
+                transactionRepository.save(transaction);
+            }
         }
     }
 
     private void generateFactures(Wallet wallet) {
         String[] services = {"ISM", "WOYAFAL", "SENELEC", "SONATEL"};
-        String[] months = {"2026-06", "2026-07", "2026-08"};
+        String[] periods = {"2026-06", "2026-07", "2026-08"};
 
         for (int i = 0; i < 5; i++) {
             String service = services[random.nextInt(services.length)];
-            String period = months[random.nextInt(months.length)];
+            String period = periods[random.nextInt(periods.length)];
             BigDecimal amount = BigDecimal.valueOf(random.nextInt(10000) + 2000);
+            LocalDate dueDate = LocalDate.now().plusDays(random.nextInt(30));
 
             Facture facture = Facture.builder()
                     .reference("FAC-" + service + "-" + wallet.getCode() + "-" + i)
                     .walletCode(wallet.getCode())
                     .serviceName(service)
                     .amount(amount)
-                    .dueDate(LocalDate.now().plusDays(random.nextInt(30)))
+                    .dueDate(dueDate)
                     .period(period)
                     .paid(random.nextBoolean())
                     .build();

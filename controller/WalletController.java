@@ -1,146 +1,115 @@
 package com.badwallet.api.controller;
 
-import com.badwallet.api.model.dto.PaymentRequest;
-import com.badwallet.api.model.dto.TransactionRequest;
 import com.badwallet.api.model.dto.WalletRequest;
 import com.badwallet.api.model.dto.WalletResponse;
-import com.badwallet.api.model.entity.Transaction;
 import com.badwallet.api.service.WalletService;
-import com.badwallet.api.service.external.PaymentServiceClient;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.Pageable;
-import org.springframework.data.web.PageableDefault;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
-import java.math.BigDecimal;
-import java.util.Map;
-
 @RestController
 @RequestMapping("/api/wallets")
 @RequiredArgsConstructor
+@Slf4j
 @Tag(name = "Gestion des portefeuilles", description = "Endpoints pour la gestion des wallets")
 public class WalletController {
 
     private final WalletService walletService;
-    private final PaymentServiceClient paymentServiceClient;
 
-    // 1.1 Seeder la base de données (Async)
-    @PostMapping("/seed")
-    @Operation(summary = "Seeder la base de données avec des wallets et transactions")
-    public ResponseEntity<String> seedDatabase(
-            @RequestParam(defaultValue = "10") int numWallets,
-            @RequestParam(defaultValue = "100") int eventsPerWallet) {
-
-        // Appel asynchrone au service de seeding
-        // Implémentation à faire dans un service séparé
-        return ResponseEntity.ok("Seeding démarré avec " + numWallets + " wallets et " + eventsPerWallet + " transactions par wallet");
-    }
-
-    // 1.2 Créer un nouveau portefeuille
+    // ===== FEATURE 2 : CREATE WALLET =====
     @PostMapping
     @Operation(summary = "Créer un nouveau portefeuille")
     public ResponseEntity<WalletResponse> createWallet(@Valid @RequestBody WalletRequest request) {
+        log.info("📝 Requête de création de wallet pour {}", request.getPhoneNumber());
         WalletResponse response = walletService.createWallet(request);
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 
-    // 1.3 Lister tous les portefeuilles (Paginé)
+    // ===== FEATURE 3 : LIST WALLETS =====
     @GetMapping
     @Operation(summary = "Lister tous les portefeuilles avec pagination")
-    public ResponseEntity<Page<WalletResponse>> listWallets(
-            @PageableDefault(size = 10) Pageable pageable) {
+    public ResponseEntity<org.springframework.data.domain.Page<WalletResponse>> listWallets(
+            @org.springframework.data.web.PageableDefault(size = 10) org.springframework.data.domain.Pageable pageable) {
+        log.info("📋 Listing des wallets - Page: {}, Size: {}",
+                pageable.getPageNumber(), pageable.getPageSize());
         return ResponseEntity.ok(walletService.listWallets(pageable));
     }
 
-    // 1.4 Consulter un portefeuille par numéro de téléphone
+    // ===== FEATURE 4 : GET WALLET =====
     @GetMapping("/{phoneNumber}")
     @Operation(summary = "Consulter un portefeuille par numéro de téléphone")
     public ResponseEntity<WalletResponse> getWalletByPhone(@PathVariable String phoneNumber) {
-        // Implémentation à ajouter dans WalletService
-        return ResponseEntity.ok(null);
+        log.info("🔍 Consultation du wallet pour: {}", phoneNumber);
+        WalletResponse response = walletService.getWalletByPhone(phoneNumber);
+        return ResponseEntity.ok(response);
     }
 
-    // 1.5 Consulter uniquement le solde à jour
+    // ===== FEATURE 5 : GET BALANCE =====
     @GetMapping("/{phoneNumber}/balance")
     @Operation(summary = "Consulter le solde d'un portefeuille")
-    public ResponseEntity<Map<String, Object>> getBalance(@PathVariable String phoneNumber) {
-        BigDecimal balance = walletService.getBalance(phoneNumber);
-        return ResponseEntity.ok(Map.of(
+    public ResponseEntity<java.util.Map<String, Object>> getBalance(@PathVariable String phoneNumber) {
+        log.info("💰 Consultation du solde pour: {}", phoneNumber);
+        java.math.BigDecimal balance = walletService.getBalance(phoneNumber);
+        return ResponseEntity.ok(java.util.Map.of(
                 "phoneNumber", phoneNumber,
-                "balance", balance
+                "balance", balance,
+                "currency", "XOF"
         ));
     }
 
-    // 1.6 Effectuer un Dépôt
+    // ===== FEATURE 6 : DEPOSIT =====
     @PostMapping("/{walletId}/deposit")
     @Operation(summary = "Effectuer un dépôt sur un portefeuille")
     public ResponseEntity<WalletResponse> deposit(
             @PathVariable Long walletId,
-            @RequestBody Map<String, Object> request) {
+            @RequestBody java.util.Map<String, Object> request) {
 
-        BigDecimal amount = new BigDecimal(request.get("amount").toString());
+        java.math.BigDecimal amount = new java.math.BigDecimal(request.get("amount").toString());
         String paymentMethod = request.get("paymentMethod").toString();
 
+        log.info("💳 Dépôt de {} sur le wallet {} via {}", amount, walletId, paymentMethod);
         WalletResponse response = walletService.deposit(walletId, amount, paymentMethod);
         return ResponseEntity.ok(response);
     }
 
-    // 1.7 Effectuer un Retrait
+    // ===== FEATURE 7 : WITHDRAW =====
     @PostMapping("/withdraw")
     @Operation(summary = "Effectuer un retrait avec frais de 1% (max 5000 CFA)")
-    public ResponseEntity<WalletResponse> withdraw(@RequestBody Map<String, Object> request) {
+    public ResponseEntity<WalletResponse> withdraw(@RequestBody java.util.Map<String, Object> request) {
         String phoneNumber = request.get("phoneNumber").toString();
-        BigDecimal amount = new BigDecimal(request.get("amount").toString());
+        java.math.BigDecimal amount = new java.math.BigDecimal(request.get("amount").toString());
 
+        log.info("🏧 Retrait de {} sur le wallet {}", amount, phoneNumber);
         WalletResponse response = walletService.withdraw(phoneNumber, amount);
         return ResponseEntity.ok(response);
     }
 
-    // 1.8 Effectuer un Transfert entre deux portefeuilles
+    // ===== FEATURE 8 : TRANSFER =====
     @PostMapping("/transfer")
     @Operation(summary = "Effectuer un transfert entre deux portefeuilles")
-    public ResponseEntity<Void> transfer(@RequestBody Map<String, Object> request) {
+    public ResponseEntity<Void> transfer(@RequestBody java.util.Map<String, Object> request) {
         String senderPhone = request.get("senderPhone").toString();
         String receiverPhone = request.get("receiverPhone").toString();
-        BigDecimal amount = new BigDecimal(request.get("amount").toString());
+        java.math.BigDecimal amount = new java.math.BigDecimal(request.get("amount").toString());
 
+        log.info("🔄 Transfert de {} de {} vers {}", amount, senderPhone, receiverPhone);
         walletService.transfer(senderPhone, receiverPhone, amount);
         return ResponseEntity.ok().build();
     }
 
-    // 1.9 Payer une facture du mois en cours
-    @PostMapping("/pay")
-    @Operation(summary = "Payer une facture via payment-service externe")
-    public ResponseEntity<Map<String, Object>> payInvoice(@RequestBody PaymentRequest request) {
-        // Appel au payment-service avec Circuit Breaker
-        var response = paymentServiceClient.processPayment(request);
-        return ResponseEntity.ok(Map.of(
-                "success", response.isSuccess(),
-                "message", response.getMessage(),
-                "reference", response.getReference()
-        ));
-    }
-
-    // 1.10 Payer des factures spécifiques
-    @PostMapping("/pay-factures")
-    @Operation(summary = "Payer des factures spécifiques")
-    public ResponseEntity<Void> paySpecificFactures(@RequestBody Map<String, Object> request) {
-        // Implémentation des paiements de factures spécifiques
-        return ResponseEntity.ok().build();
-    }
-
-    // 1.11 Consulter l'historique des transactions
+    // ===== FEATURE 11 : TRANSACTIONS HISTORY =====
     @GetMapping("/{phoneNumber}/transactions")
     @Operation(summary = "Consulter l'historique des transactions")
-    public ResponseEntity<Page<Transaction>> getTransactions(
+    public ResponseEntity<org.springframework.data.domain.Page<com.badwallet.api.model.entity.Transaction>> getTransactions(
             @PathVariable String phoneNumber,
-            @PageableDefault(size = 20) Pageable pageable) {
+            @org.springframework.data.web.PageableDefault(size = 20) org.springframework.data.domain.Pageable pageable) {
+
+        log.info("📊 Consultation de l'historique des transactions pour: {}", phoneNumber);
         return ResponseEntity.ok(walletService.getTransactions(phoneNumber, pageable));
     }
 }
